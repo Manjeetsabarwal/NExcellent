@@ -57,10 +57,26 @@ export function json(data: unknown, status = 200, headers: HeadersInit = {}) {
   return Response.json(data, { status, headers });
 }
 
+function externalProtocol(request: Request) {
+  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwardedProtocol === "https" || forwardedProtocol === "http") return `${forwardedProtocol}:`;
+  return new URL(request.url).protocol;
+}
+
+function externalOrigin(request: Request) {
+  // Harbor terminates HTTPS at Nginx and proxies HTTP to the private app container.
+  // Its Host and X-Forwarded-Proto headers describe the browser-facing request.
+  const host = request.headers.get("host") || new URL(request.url).host;
+  return new URL(`${externalProtocol(request)}//${host}`).origin;
+}
+
 export function isSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  try { return new URL(origin).origin === new URL(request.url).origin; }
+  try {
+    const parsedOrigin = new URL(origin);
+    return (parsedOrigin.protocol === "https:" || parsedOrigin.protocol === "http:") && parsedOrigin.origin === externalOrigin(request);
+  }
   catch { return false; }
 }
 
@@ -72,12 +88,12 @@ export function readCookie(request: Request, name: string) {
 }
 
 function cookie(value: string, request: Request, maxAge = SESSION_TTL_SECONDS) {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = externalProtocol(request) === "https:" ? "; Secure" : "";
   return `${ACCESS_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
 export function clearAuthCookies(request: Request) {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = externalProtocol(request) === "https:" ? "; Secure" : "";
   return [`${ACCESS_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`];
 }
 
