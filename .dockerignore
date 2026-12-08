@@ -1,0 +1,12 @@
+node_modules
+.git
+.output
+.tanstack
+.wrangler
+.nitro
+.env
+.env.*
+!.env.example
+*.local
+dist
+coverage
